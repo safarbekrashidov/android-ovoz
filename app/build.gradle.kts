@@ -11,8 +11,8 @@ android {
         applicationId = "uz.ovoz.ime"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -28,7 +28,22 @@ android {
         jvmTarget = "17"
     }
 
+    // Doimiy imzo kaliti: har safar bir xil kalit bilan imzolanadi, shuning
+    // uchun yangi versiya eskisining ustiga to'g'ridan-to'g'ri o'rnatiladi.
+    signingConfigs {
+        create("ovoz") {
+            storeFile = rootProject.file("keystore/ovoz.p12")
+            storeType = "PKCS12"
+            storePassword = "ovozime2026"
+            keyAlias = "ovoz"
+            keyPassword = "ovozime2026"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("ovoz")
+        }
         release {
             isMinifyEnabled = false
         }
