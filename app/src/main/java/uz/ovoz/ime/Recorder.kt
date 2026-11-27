@@ -23,8 +23,12 @@ class Recorder {
     val isRecording: Boolean
         get() = running
 
+    /**
+     * @param onChunk ixtiyoriy: har bir yangi bo'lak (PCM 16 bit) darhol shu
+     * funksiyaga ham beriladi — nutq xizmati uni tizimga uzatadi.
+     */
     @SuppressLint("MissingPermission")
-    fun start() {
+    fun start(onChunk: ((ByteArray, Int) -> Unit)? = null) {
         if (running) return
         val minBuf = AudioRecord.getMinBufferSize(
             RATE,
@@ -55,6 +59,9 @@ class Recorder {
                 val n = rec.read(chunk, 0, chunk.size)
                 if (n > 0) {
                     synchronized(buffer) { buffer.write(chunk, 0, n) }
+                    if (onChunk != null) {
+                        try { onChunk(chunk.copyOf(n), n) } catch (_: Exception) {}
+                    }
                 }
             }
         }.also { it.start() }

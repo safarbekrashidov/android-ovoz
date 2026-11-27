@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Uch qadamli sozlash: mikrofonga ruxsat, modelni yuklash, klaviaturani yoqish.
- * Hamma qadam ekran o'quvchi bilan aytib boriladi.
+ * Sozlash: mikrofonga ruxsat, modelni yuklash, nutq xizmatini tanlash.
+ * Klaviatura — ixtiyoriy zaxira. Hamma qadam ekran o'quvchi bilan aytiladi.
  */
 class SetupActivity : Activity() {
 
@@ -31,6 +31,7 @@ class SetupActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
+    private lateinit var voiceButton: Button
     private lateinit var imeButton: Button
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -45,7 +46,7 @@ class SetupActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "Ovoz — ovoz bilan yozish"
+            text = "Ovoz — nutq xizmati"
             textSize = 26f
             setTextColor(Color.BLACK)
             setPadding(0, 0, 0, dp(12))
@@ -60,12 +61,14 @@ class SetupActivity : Activity() {
 
         permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
-        imeButton = bigButton("3. Klaviaturani yoqish") { openImeSettings() }
+        voiceButton = bigButton("3. Nutq xizmatini tanlash") { openVoiceSettings() }
+        imeButton = bigButton("4. Klaviatura (zaxira, shart emas)") { openImeSettings() }
 
         root.addView(title)
         root.addView(statusView)
         root.addView(permButton)
         root.addView(modelButton)
+        root.addView(voiceButton)
         root.addView(imeButton)
 
         setContentView(ScrollView(this).apply { addView(root) })
@@ -114,13 +117,12 @@ class SetupActivity : Activity() {
         modelButton.text = if (model) "2. Model yuklangan" else "2. Modelni yuklash (233 MB)"
         modelButton.isEnabled = !model
 
-        imeButton.text = if (ime) "3. Klaviatura yoqilgan" else "3. Klaviaturani yoqish"
+        imeButton.text = if (ime) "4. Klaviatura yoqilgan (zaxira)" else "4. Klaviatura (zaxira, shart emas)"
 
         val step = when {
             !mic -> "Birinchi qadam: mikrofonga ruxsat bering."
             !model -> "Ikkinchi qadam: modelni yuklang. Bu 233 megabayt, bir marta."
-            !ime -> "Uchinchi qadam: klaviaturani yoqing va ro'yxatdan Ovoz ni tanlang."
-            else -> "Hammasi tayyor. Istalgan matn maydonida Ovoz klaviaturasini tanlang va Yozish tugmasini bosing."
+            else -> "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing va ro'yxatdan Ovoz ni tanlang. Shundan keyin istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
         }
         statusView.text = step
     }
@@ -178,12 +180,28 @@ class SetupActivity : Activity() {
                         }
                     }
                 }
-                announce("Model yuklandi. Endi klaviaturani yoqing.")
+                announce("Model yuklandi. Endi nutq xizmatini tanlang.")
             } catch (e: Exception) {
                 announce("Model yuklanmadi: ${e.message ?: "noma'lum xato"}. Internetni tekshirib qayta urinib ko'ring.")
             }
             refresh()
         }
+    }
+
+    private fun openVoiceSettings() {
+        val tries = listOf(
+            Intent("android.settings.VOICE_INPUT_SETTINGS"),
+            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
+        )
+        for (intent in tries) {
+            try {
+                startActivity(intent)
+                announce("Sozlamalar ochildi. Ro'yxatdan Ovoz ni tanlang.")
+                return
+            } catch (_: Exception) {
+            }
+        }
+        announce("Sozlamalarni ochib bo'lmadi. Telefon sozlamalarida Til va kiritish bo'limiga kiring.")
     }
 
     private fun openImeSettings() {
