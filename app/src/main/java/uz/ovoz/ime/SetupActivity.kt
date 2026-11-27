@@ -35,6 +35,7 @@ class SetupActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private lateinit var statusView: TextView
+    private lateinit var dictationButton: Button
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
     private lateinit var voiceButton: Button
@@ -69,6 +70,7 @@ class SetupActivity : Activity() {
             isFocusable = true
         }
 
+        dictationButton = bigButton("Yozib berish — gapirib matn kiritish") { openDictation() }
         permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
         voiceButton = bigButton("3. Nutq xizmatini tanlash") { openVoiceSettings() }
@@ -77,6 +79,7 @@ class SetupActivity : Activity() {
 
         root.addView(title)
         root.addView(statusView)
+        root.addView(dictationButton)
         root.addView(permButton)
         root.addView(modelButton)
         root.addView(voiceButton)
@@ -144,7 +147,7 @@ class SetupActivity : Activity() {
             current.startsWith(packageName) ->
                 "Tayyor. Tizimda Ovoz nutq xizmati sifatida tanlangan. Istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
             else ->
-                "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing. Agar noto'g'ri sahifa ochilsa, qo'lda kiring: Sozlamalar, Tizim, Tillar va kiritish, Nutq kiritish, Nutqni tanish xizmati, Ovoz."
+                "Uchinchi qadam: Nutq xizmatini tanlash. Agar telefonda bunday sahifa bo'lmasa, yuqoridagi Yozib berish tugmasi bilan yozing — u har qanday telefonda ishlaydi."
         }
         statusView.text = step
     }
@@ -210,7 +213,62 @@ class SetupActivity : Activity() {
         }
     }
 
+    private fun openDictation() {
+        try {
+            startActivity(Intent(this, DictationActivity::class.java))
+        } catch (_: Exception) {
+            announce("Yozib berish ekranini ochib bo'lmadi.")
+        }
+    }
+
+    /**
+     * Nutq xizmatini tanlash sahifasi ba'zi telefonlarda (Samsung) sozlash
+     * ro'yxatidan olib tashlangan, lekin sahifaning o'zi tizimda qolgan
+     * bo'lishi mumkin. Shuning uchun ma'lum manzillarni to'g'ridan-to'g'ri
+     * urinib ko'ramiz.
+     */
+    private fun hiddenVoicePages(): List<ComponentName> = listOf(
+        "com.android.settings/.Settings\$VoiceInputSettingsActivity",
+        "com.android.settings/.Settings\$VoiceInputOutputSettingsActivity",
+        "com.android.settings/.Settings\$SpeechInputSettingsActivity",
+        "com.android.settings/.VoiceInputSettingsActivity",
+        "com.samsung.android.settings/.Settings\$VoiceInputSettingsActivity"
+    ).map { s ->
+        val cut = s.indexOf('/')
+        val pkg = s.substring(0, cut)
+        ComponentName(pkg, pkg + s.substring(cut))
+    }
+
+    /** Mavjud yashirin sahifaning nomi; yo'q bo'lsa bo'sh satr. */
+    private fun hiddenPageStatus(): String {
+        for (comp in hiddenVoicePages()) {
+            try {
+                packageManager.getActivityInfo(comp, 0)
+                return comp.className
+            } catch (_: Exception) {
+            }
+        }
+        return ""
+    }
+
+    private fun openHiddenVoicePage(): Boolean {
+        for (comp in hiddenVoicePages()) {
+            try {
+                packageManager.getActivityInfo(comp, 0)
+                startActivity(Intent().setComponent(comp))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
     private fun openVoiceSettings() {
+        if (openHiddenVoicePage()) {
+            announce("Nutq xizmati sahifasi ochildi. Ro'yxatdan Ovoz ni tanlang.")
+            return
+        }
+
         // Ba'zi telefonlarda "android.settings.VOICE_INPUT_SETTINGS" manzili
         // nutqni tanish ro'yxati o'rniga raqamli yordamchi (Assistant)
         // sahifasini ochadi. Shuning uchun avval manzil qayerga olib borishini
@@ -306,6 +364,10 @@ class SetupActivity : Activity() {
         val cur = currentService()
         full.append("Tanlangan xizmat: ").append(if (cur.isEmpty()) "bo'sh" else cur).append("\n")
         spoken.append("Tizimda tanlangan: ").append(if (cur.isEmpty()) "hech narsa" else cur).append(". ")
+
+        val hidden = hiddenPageStatus()
+        full.append("Yashirin nutq sahifasi: ")
+            .append(if (hidden.isEmpty()) "topilmadi" else hidden).append("\n")
 
         val phone = Build.MANUFACTURER + " " + Build.MODEL
         full.append("Telefon: ").append(phone).append(", Android ").append(Build.VERSION.RELEASE)
