@@ -36,6 +36,12 @@ class OvozSpeechService : RecognitionService() {
 
         /** Bundan baland tovush — gapirilgan tovush. */
         const val VOICE_PEAK = 0.02f
+
+        /** Boshlanish signali jaranglagan payt — uni ovoz deb hisoblamaymiz. */
+        const val SIGNAL_GUARD_MS = 300L
+
+        /** Signalning o'zi yozuvga tushib qolmasin: boshidagi shuncha qism kesiladi. */
+        const val SIGNAL_SKIP_MS = 250
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -122,6 +128,8 @@ class OvozSpeechService : RecognitionService() {
         lastSoundAt = startedAt
         heardSpeech = false
 
+        Sounds.start()
+
         try {
             recorder.start { bytes, n -> onChunk(bytes, n) }
         } catch (_: Exception) {
@@ -150,6 +158,8 @@ class OvozSpeechService : RecognitionService() {
 
     /** Har bir bo'lakda eng baland tovushni o'lchaymiz — jimlikni shu bilan sezamiz. */
     private fun onChunk(bytes: ByteArray, n: Int) {
+        if (SystemClock.elapsedRealtime() - startedAt < SIGNAL_GUARD_MS) return
+
         var peak = 0
         var i = 0
         while (i + 1 < n) {
@@ -170,7 +180,12 @@ class OvozSpeechService : RecognitionService() {
         if (finishing) return
         finishing = true
 
-        val audio = recorder.stop()
+        val raw = recorder.stop()
+        Sounds.stop()
+
+        val skip = Recorder.RATE * SIGNAL_SKIP_MS / 1000
+        val audio = if (raw.size > skip) raw.copyOfRange(skip, raw.size) else FloatArray(0)
+
         safe { listener.endOfSpeech() }
 
         job = scope.launch {

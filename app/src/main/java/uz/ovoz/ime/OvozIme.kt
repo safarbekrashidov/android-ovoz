@@ -156,6 +156,7 @@ class OvozIme : InputMethodService() {
             say("Mikrofon ruxsati yo'q. Ovoz ilovasini ochib ruxsat bering.")
             return
         }
+        Sounds.start()
         try {
             recorder.start()
         } catch (e: Exception) {
@@ -168,7 +169,13 @@ class OvozIme : InputMethodService() {
     }
 
     private fun stopAndTranscribe() {
-        val audio = recorder.stop()
+        val raw = recorder.stop()
+        Sounds.stop()
+
+        // Boshlanish signali yozuvga tushmasin.
+        val skip = Recorder.RATE / 4
+        val audio = if (raw.size > skip) raw.copyOfRange(skip, raw.size) else FloatArray(0)
+
         actionButton?.text = "Yozish"
         actionButton?.contentDescription = "Yozish. Ovoz yozishni boshlaydi."
 
