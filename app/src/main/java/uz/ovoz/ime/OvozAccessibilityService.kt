@@ -171,7 +171,7 @@ class OvozAccessibilityService : AccessibilityService() {
             val fresh = focusedEditable()
             if (fresh != null) ok = writeInto(fresh, text)
 
-            if (!ok) writeInto(target, text)?.let { ok = it }
+            if (!ok) ok = writeInto(target, text)
 
             if (!ok) copyToClipboard(text)
 
@@ -181,8 +181,8 @@ class OvozAccessibilityService : AccessibilityService() {
         }, INSERT_DELAY_MS)
     }
 
-    private fun writeInto(node: AccessibilityNodeInfo?, text: String): Boolean? {
-        if (node == null) return null
+    private fun writeInto(node: AccessibilityNodeInfo?, text: String): Boolean {
+        if (node == null) return false
         if (!node.isEditable || node.isPassword) return false
         if (!node.refresh()) return false
 
