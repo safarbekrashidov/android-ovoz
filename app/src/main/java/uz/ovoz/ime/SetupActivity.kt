@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognitionService
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,9 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Sozlash: mikrofonga ruxsat, modelni yuklash, nutq xizmatini tanlash.
- * Faqat nutqni tanish xizmati: klaviatura yo'q.
- * Hamma qadam ekran o'quvchi bilan aytiladi.
+ * Sozlash: mikrofonga ruxsat, modelni yuklash, nutq xizmatini tanlash va
+ * ovozli klaviaturani yoqish. Ilovada ikkalasi bor: nutqni tanish xizmati ham,
+ * klaviatura ham. Hamma qadam ekran o'quvchi bilan aytiladi.
  */
 class SetupActivity : Activity() {
 
@@ -36,6 +37,7 @@ class SetupActivity : Activity() {
 
     private lateinit var statusView: TextView
     private lateinit var dictationButton: Button
+    private lateinit var imeButton: Button
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
     private lateinit var voiceButton: Button
@@ -71,6 +73,7 @@ class SetupActivity : Activity() {
         }
 
         dictationButton = bigButton("Yozib berish — gapirib matn kiritish") { openDictation() }
+        imeButton = bigButton("Ovoz klaviaturasini yoqish") { openKeyboardSetup() }
         permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
         voiceButton = bigButton("3. Nutq xizmatini tanlash") { openVoiceSettings() }
@@ -80,6 +83,7 @@ class SetupActivity : Activity() {
         root.addView(title)
         root.addView(statusView)
         root.addView(dictationButton)
+        root.addView(imeButton)
         root.addView(permButton)
         root.addView(modelButton)
         root.addView(voiceButton)
@@ -116,6 +120,56 @@ class SetupActivity : Activity() {
     private fun hasMic(): Boolean =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    // ---- Ovozli klaviatura: yoqilganmi, tanlanganmi ----
+
+    private fun imeId(): String = packageName + "/" + OvozImeService::class.java.name
+
+    private fun imeEnabled(): Boolean = try {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.enabledInputMethodList.any { it.id == imeId() }
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun currentIme(): String = try {
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun imeCurrent(): Boolean = currentIme() == imeId()
+
+    /**
+     * Birinchi bosishda klaviaturalar ro'yxatini ochamiz — u yerda Ovoz ni
+     * yoqish mumkin. Yoqilgan bo'lsa, tanlash oynasini ochamiz.
+     */
+    private fun openKeyboardSetup() {
+        if (imeEnabled()) {
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showInputMethodPicker()
+                announce("Klaviatura tanlash oynasi ochildi. Ro'yxatdan Ovoz ni tanlang.")
+                return
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            announce("Klaviaturalar ro'yxati ochildi. Ro'yxatdan Ovoz ni topib yoqing.")
+            return
+        } catch (_: Exception) {
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            announce(
+                "Sozlamalar ochildi. Til va kiritish, Klaviatura ro'yxati — " +
+                    "shu yerdan Ovoz ni yoqing."
+            )
+        } catch (_: Exception) {
+            announce("Klaviatura sozlamalarini ochib bo'lmadi.")
+        }
+    }
+
     /** Tizimda hozir qaysi nutqni tanish xizmati tanlangan. */
     private fun currentService(): String =
         try {
@@ -141,13 +195,23 @@ class SetupActivity : Activity() {
             else -> "3. Nutq xizmatini tanlash"
         }
 
+        val imeOn = imeEnabled()
+        val imeCur = imeCurrent()
+        imeButton.text = when {
+            imeCur -> "Ovoz klaviaturasi yoqilgan va tanlangan"
+            imeOn -> "Ovoz klaviaturasini tanlash"
+            else -> "Ovoz klaviaturasini yoqish"
+        }
+
         val step = when {
             !mic -> "Birinchi qadam: mikrofonga ruxsat bering."
             !model -> "Ikkinchi qadam: modelni yuklang. Bu 233 megabayt, bir marta."
+            imeCur ->
+                "Tayyor. Ovoz hozir klaviatura sifatida tanlangan. Har qanday matn maydonida ovozli klaviatura chiqadi."
             current.startsWith(packageName) ->
                 "Tayyor. Tizimda Ovoz nutq xizmati sifatida tanlangan. Istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
             else ->
-                "Uchinchi qadam: Nutq xizmatini tanlash. Agar telefonda bunday sahifa bo'lmasa, yuqoridagi Yozib berish tugmasi bilan yozing — u har qanday telefonda ishlaydi."
+                "Uchinchi qadam. Ovoz klaviaturasini yoqish tugmasi bilan ilovani klaviatura ro'yxatidan yoqing — u Braille klaviaturalarining yonida turadi. Boshqa yo'l: Yozib berish tugmasi."
         }
         statusView.text = step
     }
@@ -364,6 +428,16 @@ class SetupActivity : Activity() {
         val cur = currentService()
         full.append("Tanlangan xizmat: ").append(if (cur.isEmpty()) "bo'sh" else cur).append("\n")
         spoken.append("Tizimda tanlangan: ").append(if (cur.isEmpty()) "hech narsa" else cur).append(". ")
+
+        val imeOn = imeEnabled()
+        val curIme = currentIme()
+        full.append("Klaviatura ro'yxatida Ovoz: ")
+            .append(if (imeOn) "yoqilgan" else "o'chirilgan").append("\n")
+        full.append("Tanlangan klaviatura: ")
+            .append(if (curIme.isEmpty()) "bo'sh" else curIme)
+            .append(if (imeCurrent()) " (Ovoz)" else "").append("\n")
+        spoken.append("Klaviatura ro'yxatida Ovoz: ")
+            .append(if (imeOn) "yoqilgan" else "o'chirilgan").append(". ")
 
         val hidden = hiddenPageStatus()
         full.append("Yashirin nutq sahifasi: ")

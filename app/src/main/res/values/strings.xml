@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Ovoz</string>
     <string name="recognition_name">Ovoz — nutq xizmati</string>
+    <string name="ime_name">Ovoz — ovozli klaviatura</string>
 </resources>
