@@ -11,8 +11,8 @@ android {
         applicationId = "uz.ovoz.ime"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.11"
+        versionCode = 12
+        versionName = "1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

@@ -32,11 +32,6 @@
         </activity>
 
 
-        <activity
-            android:name=".DictationActivity"
-            android:exported="false"
-            android:label="@string/app_name"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
         <!-- Tizimning odatiy «nutqni tani» so'rovi. Boshqa ilova mikrofonni
              tizim orqali so'raganda shu oyna ochiladi va matnni qaytaradi. -->
@@ -68,21 +63,6 @@
                 android:resource="@xml/recognition_service" />
         </service>
 
-        <!-- Ovozli klaviatura: tizim sozlamalarida Braille klaviaturalarining
-             yonida turadi, yoqib-o'chiriladi va boshqa klaviatura kabi
-             tanlanadi. -->
-        <service
-            android:name=".OvozImeService"
-            android:exported="true"
-            android:label="@string/ime_name"
-            android:permission="android.permission.BIND_INPUT_METHOD">
-            <intent-filter>
-                <action android:name="android.view.inputmethod.InputMethod" />
-            </intent-filter>
-            <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
-        </service>
     </application>
 
 </manifest>
