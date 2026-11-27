@@ -2,9 +2,13 @@ package uz.ovoz.ime
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -18,8 +22,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Faqat ikkita ish: mikrofonga ruxsat va modelni yuklab olish.
- * Boshqa sozlash qadamlari yo'q — xizmat o'zi tizimga ro'yxatdan o'tgan.
+ * Ilovaning ochilish sahifasi.
+ *
+ * To'rt qadam: mikrofonga ruxsat, modelni yuklab olish, «Maxsus imkoniyatlar»
+ * xizmatini yoqish va «Ustiga chizish» ruxsati. Oxirgi ikkitasi suzuvchi
+ * «Ovoz» tugmasi ishlashi uchun kerak.
  */
 class SetupActivity : Activity() {
 
@@ -28,6 +35,8 @@ class SetupActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
+    private lateinit var serviceButton: Button
+    private lateinit var overlayButton: Button
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -57,11 +66,15 @@ class SetupActivity : Activity() {
 
         permButton = bigButton("Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("Modelni yuklash (233 MB)") { downloadModel() }
+        serviceButton = bigButton("Maxsus imkoniyatlar xizmatini yoqish") { openServiceSettings() }
+        overlayButton = bigButton("Ustiga chizish ruxsati") { openOverlaySettings() }
 
         root.addView(title)
         root.addView(statusView)
         root.addView(permButton)
         root.addView(modelButton)
+        root.addView(serviceButton)
+        root.addView(overlayButton)
 
         setContentView(ScrollView(this).apply { addView(root) })
         refresh()
@@ -93,10 +106,25 @@ class SetupActivity : Activity() {
     private fun hasMic(): Boolean =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** Xizmat telefon sozlamalarida yoqilganmi. */
+    private fun isServiceEnabled(): Boolean {
+        val expected = ComponentName(this, OvozAccessibilityService::class.java)
+            .flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun canOverlay(): Boolean = Settings.canDrawOverlays(this)
+
     private fun refresh() {
         val mic = if (hasMic()) "bor" else "yo'q"
         val model = if (ModelStore.isReady(this)) "tayyor" else "yuklanmagan"
-        statusView.text = "Mikrofon ruxsati: $mic. Model: $model."
+        val svc = if (isServiceEnabled()) "yoqilgan" else "o'chirilgan"
+        val over = if (canOverlay()) "bor" else "yo'q"
+        statusView.text = "Mikrofon: $mic. Model: $model. Xizmat: $svc. Ustiga chizish: $over."
     }
 
     private fun announce(message: String) {
@@ -110,6 +138,33 @@ class SetupActivity : Activity() {
             return
         }
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+    }
+
+    private fun openServiceSettings() {
+        announce("Sozlamalardan «Ovoz» xizmatini topib yoqing.")
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (_: Exception) {
+            announce("Sozlamalar ochilmadi. Telefon sozlamalaridan «Maxsus imkoniyatlar» bo'limini toping.")
+        }
+    }
+
+    private fun openOverlaySettings() {
+        if (canOverlay()) {
+            announce("Ustiga chizish ruxsati allaqachon bor.")
+            return
+        }
+        announce("Sozlamalardan «Ustiga chizish» ruxsatini bering.")
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } catch (_: Exception) {
+            announce("Sozlamalar ochilmadi. Telefon sozlamalaridan ruxsatni qo'lda bering.")
+        }
     }
 
     override fun onRequestPermissionsResult(

@@ -3,4 +3,6 @@
     <string name="app_name">Ovoz</string>
     <string name="recognition_name">Ovoz — nutq xizmati</string>
     <string name="ime_name">Ovoz — ovozli klaviatura</string>
+    <string name="accessibility_name">Ovoz — ovoz bilan yozish</string>
+    <string name="accessibility_description">Ekranda suzuvchi «Ovoz» tugmasini ko\'rsatadi. Tugmani bossangiz, gapirasiz va gapingiz faol matn maydoniga yoziladi. Internet kerak emas.</string>
 </resources>
