@@ -98,7 +98,7 @@ class DictationActivity : Activity() {
             setTextColor(Color.BLACK)
             setPadding(0, 0, 0, dp(12))
             isFocusable = true
-            isTextSelectable = true
+            setTextIsSelectable(true)
             minHeight = dp(120)
         }
 
