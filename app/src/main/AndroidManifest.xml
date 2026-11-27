@@ -8,6 +8,13 @@
         android:name="android.hardware.microphone"
         android:required="true" />
 
+    <!-- Ilova o'zi ham tizimdagi nutq xizmatlari ro'yxatini ko'ra olishi uchun. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:label="@string/app_name"

@@ -2,11 +2,17 @@ package uz.ovoz.ime
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognitionService
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -32,6 +38,11 @@ class SetupActivity : Activity() {
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
     private lateinit var voiceButton: Button
+    private lateinit var checkButton: Button
+    private lateinit var copyButton: Button
+
+    /** Oxirgi tekshiruv hisoboti — nusxalash tugmasi uchun. */
+    private var lastReport: String = ""
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -61,12 +72,16 @@ class SetupActivity : Activity() {
         permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
         voiceButton = bigButton("3. Nutq xizmatini tanlash") { openVoiceSettings() }
+        checkButton = bigButton("4. Tekshirish") { runCheck() }
+        copyButton = bigButton("5. Hisobotni nusxalash") { copyReport() }
 
         root.addView(title)
         root.addView(statusView)
         root.addView(permButton)
         root.addView(modelButton)
         root.addView(voiceButton)
+        root.addView(checkButton)
+        root.addView(copyButton)
 
         setContentView(ScrollView(this).apply { addView(root) })
         refresh()
@@ -235,6 +250,79 @@ class SetupActivity : Activity() {
         }
     }
 
+
+    // ---- Tekshiruv: tizim Ovoz ni nutq xizmati sifatida ko'ryaptimi ----
+
+    private fun runCheck() {
+        val full = StringBuilder()
+        val spoken = StringBuilder()
+
+        val pi = try {
+            packageManager.getPackageInfo(packageName, 0)
+        } catch (_: Exception) {
+            null
+        }
+        val ver = pi?.versionName ?: "noma'lum"
+        val code = when {
+            pi == null -> 0L
+            Build.VERSION.SDK_INT >= 28 -> pi.longVersionCode
+            else -> pi.versionCode.toLong()
+        }
+        full.append("Versiya: ").append(ver).append(" (").append(code).append(")\n")
+        spoken.append("Versiya ").append(ver).append(". ")
+
+        val found = ArrayList<String>()
+        try {
+            val services = packageManager.queryIntentServices(
+                Intent(RecognitionService.SERVICE_INTERFACE),
+                PackageManager.GET_META_DATA
+            )
+            for (ri in services) {
+                val si = ri.serviceInfo ?: continue
+                found.add(si.packageName + "/" + si.name)
+            }
+        } catch (_: Exception) {
+        }
+
+        val mine = found.any { it.startsWith(packageName + "/") }
+        full.append("Tizimdagi nutq xizmatlari: ").append(found.size).append("\n")
+        full.append("Ovoz ro'yxatda: ").append(if (mine) "bor" else "YO'Q").append("\n")
+        for (c in found) full.append(" - ").append(c).append("\n")
+        spoken.append("Tizimda ").append(found.size).append(" ta nutq xizmati. Ovoz ro'yxatda: ")
+            .append(if (mine) "bor" else "yo'q").append(". ")
+
+        try {
+            val si = packageManager.getServiceInfo(
+                ComponentName(packageName, OvozSpeechService::class.java.name), 0
+            )
+            full.append("Ovoz komponenti: ochiq=").append(si.exported)
+                .append(", yoqilgan=").append(si.enabled)
+                .append(", ruxsat=").append(si.permission ?: "yo'q").append("\n")
+        } catch (e: Exception) {
+            full.append("Ovoz komponenti topilmadi: ").append(e.message ?: "xato").append("\n")
+            spoken.append("Ovoz komponenti topilmadi. ")
+        }
+
+        val cur = currentService()
+        full.append("Tanlangan xizmat: ").append(if (cur.isEmpty()) "bo'sh" else cur).append("\n")
+        spoken.append("Tizimda tanlangan: ").append(if (cur.isEmpty()) "hech narsa" else cur).append(". ")
+
+        val phone = Build.MANUFACTURER + " " + Build.MODEL
+        full.append("Telefon: ").append(phone).append(", Android ").append(Build.VERSION.RELEASE)
+            .append(" (API ").append(Build.VERSION.SDK_INT).append(")")
+        spoken.append("Telefon: ").append(phone).append(", Android ").append(Build.VERSION.RELEASE).append(".")
+
+        lastReport = full.toString()
+        statusView.text = full.toString()
+        statusView.announceForAccessibility(spoken.toString())
+    }
+
+    private fun copyReport() {
+        if (lastReport.isEmpty()) runCheck()
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Ovoz hisoboti", lastReport))
+        statusView.announceForAccessibility("Hisobot buferga ko'chirildi. Uni chatga qo'yishingiz mumkin.")
+    }
 
     companion object {
         private const val REQ_MIC = 1001
