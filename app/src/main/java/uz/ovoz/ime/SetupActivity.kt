@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
 import android.view.ViewGroup
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,7 +21,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Sozlash: mikrofonga ruxsat, modelni yuklash, nutq xizmatini tanlash.
- * Klaviatura — ixtiyoriy zaxira. Hamma qadam ekran o'quvchi bilan aytiladi.
+ * Faqat nutqni tanish xizmati: klaviatura yo'q.
+ * Hamma qadam ekran o'quvchi bilan aytiladi.
  */
 class SetupActivity : Activity() {
 
@@ -32,7 +32,6 @@ class SetupActivity : Activity() {
     private lateinit var permButton: Button
     private lateinit var modelButton: Button
     private lateinit var voiceButton: Button
-    private lateinit var imeButton: Button
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -62,14 +61,12 @@ class SetupActivity : Activity() {
         permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
         modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
         voiceButton = bigButton("3. Nutq xizmatini tanlash") { openVoiceSettings() }
-        imeButton = bigButton("4. Klaviatura (zaxira, shart emas)") { openImeSettings() }
 
         root.addView(title)
         root.addView(statusView)
         root.addView(permButton)
         root.addView(modelButton)
         root.addView(voiceButton)
-        root.addView(imeButton)
 
         setContentView(ScrollView(this).apply { addView(root) })
         refresh()
@@ -101,15 +98,17 @@ class SetupActivity : Activity() {
     private fun hasMic(): Boolean =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    private fun isImeEnabled(): Boolean {
-        val imm = getSystemService(InputMethodManager::class.java) ?: return false
-        return imm.enabledInputMethodList.any { it.packageName == packageName }
-    }
+    /** Tizimda hozir qaysi nutqni tanish xizmati tanlangan. */
+    private fun currentService(): String =
+        try {
+            Settings.Secure.getString(contentResolver, "voice_recognition_service") ?: ""
+        } catch (_: Exception) {
+            ""
+        }
 
     private fun refresh() {
         val mic = hasMic()
         val model = ModelStore.isReady(this)
-        val ime = isImeEnabled()
 
         permButton.text = if (mic) "1. Mikrofon ruxsati berildi" else "1. Mikrofonga ruxsat"
         permButton.isEnabled = !mic
@@ -117,12 +116,20 @@ class SetupActivity : Activity() {
         modelButton.text = if (model) "2. Model yuklangan" else "2. Modelni yuklash (233 MB)"
         modelButton.isEnabled = !model
 
-        imeButton.text = if (ime) "4. Klaviatura yoqilgan (zaxira)" else "4. Klaviatura (zaxira, shart emas)"
+        val current = currentService()
+        voiceButton.text = when {
+            current.startsWith(packageName) -> "3. Tizimda Ovoz tanlangan"
+            current.isNotEmpty() -> "3. Nutq xizmatini tanlash (hozir boshqa xizmat)"
+            else -> "3. Nutq xizmatini tanlash"
+        }
 
         val step = when {
             !mic -> "Birinchi qadam: mikrofonga ruxsat bering."
             !model -> "Ikkinchi qadam: modelni yuklang. Bu 233 megabayt, bir marta."
-            else -> "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing. Agar noto'g'ri sahifa ochilsa, qo'lda kiring: Sozlamalar, Tizim, Tillar va kiritish, Nutq kiritish, Nutqni tanish xizmati, Ovoz."
+            current.startsWith(packageName) ->
+                "Tayyor. Tizimda Ovoz nutq xizmati sifatida tanlangan. Istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
+            else ->
+                "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing. Agar noto'g'ri sahifa ochilsa, qo'lda kiring: Sozlamalar, Tizim, Tillar va kiritish, Nutq kiritish, Nutqni tanish xizmati, Ovoz."
         }
         statusView.text = step
     }
@@ -228,18 +235,6 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun openImeSettings() {
-        try {
-            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            announce("Sozlamalar ochildi. Ro'yxatdan Ovoz ni yoqing.")
-        } catch (e: Exception) {
-            try {
-                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
-            } catch (_: Exception) {
-                announce("Sozlamalarni ochib bo'lmadi.")
-            }
-        }
-    }
 
     companion object {
         private const val REQ_MIC = 1001

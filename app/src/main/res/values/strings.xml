@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ovoz</string>
-    <string name="ime_name">Ovoz — ovoz bilan yozish</string>
     <string name="recognition_name">Ovoz — nutq xizmati</string>
 </resources>
