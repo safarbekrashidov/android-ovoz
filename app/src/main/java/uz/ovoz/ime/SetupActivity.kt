@@ -1,0 +1,205 @@
+package uz.ovoz.ime
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.provider.Settings
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Uch qadamli sozlash: mikrofonga ruxsat, modelni yuklash, klaviaturani yoqish.
+ * Hamma qadam ekran o'quvchi bilan aytib boriladi.
+ */
+class SetupActivity : Activity() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private lateinit var statusView: TextView
+    private lateinit var permButton: Button
+    private lateinit var modelButton: Button
+    private lateinit var imeButton: Button
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setBackgroundColor(Color.WHITE)
+        }
+
+        val title = TextView(this).apply {
+            text = "Ovoz — ovoz bilan yozish"
+            textSize = 26f
+            setTextColor(Color.BLACK)
+            setPadding(0, 0, 0, dp(12))
+        }
+
+        statusView = TextView(this).apply {
+            textSize = 18f
+            setTextColor(Color.rgb(30, 30, 30))
+            setPadding(0, 0, 0, dp(16))
+            isFocusable = true
+        }
+
+        permButton = bigButton("1. Mikrofonga ruxsat") { askPermission() }
+        modelButton = bigButton("2. Modelni yuklash (233 MB)") { downloadModel() }
+        imeButton = bigButton("3. Klaviaturani yoqish") { openImeSettings() }
+
+        root.addView(title)
+        root.addView(statusView)
+        root.addView(permButton)
+        root.addView(modelButton)
+        root.addView(imeButton)
+
+        setContentView(ScrollView(this).apply { addView(root) })
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun bigButton(label: String, action: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            contentDescription = label
+            isAllCaps = false
+            textSize = 20f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(84)
+            ).also { it.topMargin = dp(10) }
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun hasMic(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun isImeEnabled(): Boolean {
+        val imm = getSystemService(InputMethodManager::class.java) ?: return false
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
+    }
+
+    private fun refresh() {
+        val mic = hasMic()
+        val model = ModelStore.isReady(this)
+        val ime = isImeEnabled()
+
+        permButton.text = if (mic) "1. Mikrofon ruxsati berildi" else "1. Mikrofonga ruxsat"
+        permButton.isEnabled = !mic
+
+        modelButton.text = if (model) "2. Model yuklangan" else "2. Modelni yuklash (233 MB)"
+        modelButton.isEnabled = !model
+
+        imeButton.text = if (ime) "3. Klaviatura yoqilgan" else "3. Klaviaturani yoqish"
+
+        val step = when {
+            !mic -> "Birinchi qadam: mikrofonga ruxsat bering."
+            !model -> "Ikkinchi qadam: modelni yuklang. Bu 233 megabayt, bir marta."
+            !ime -> "Uchinchi qadam: klaviaturani yoqing va ro'yxatdan Ovoz ni tanlang."
+            else -> "Hammasi tayyor. Istalgan matn maydonida Ovoz klaviaturasini tanlang va Yozish tugmasini bosing."
+        }
+        statusView.text = step
+    }
+
+    private fun announce(message: String) {
+        statusView.text = message
+        statusView.announceForAccessibility(message)
+    }
+
+    private fun askPermission() {
+        if (hasMic()) {
+            announce("Mikrofon ruxsati allaqachon berilgan.")
+            return
+        }
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                announce("Ruxsat berildi. Endi modelni yuklang.")
+            } else {
+                announce("Ruxsat berilmadi. Sozlamalardan ruxsat bering.")
+            }
+            refresh()
+        }
+    }
+
+    private fun downloadModel() {
+        if (ModelStore.isReady(this)) {
+            announce("Model allaqachon yuklangan.")
+            refresh()
+            return
+        }
+        modelButton.isEnabled = false
+        announce("Model yuklanmoqda. Internet uzilmasin.")
+
+        scope.launch {
+            var announced = -1
+            try {
+                withContext(Dispatchers.IO) {
+                    ModelStore.download(applicationContext) { pct ->
+                        runOnUiThread {
+                            statusView.text = "Model yuklanmoqda: $pct foiz"
+                            val step = pct / 10
+                            if (step != announced) {
+                                announced = step
+                                statusView.announceForAccessibility("$pct foiz")
+                            }
+                        }
+                    }
+                }
+                announce("Model yuklandi. Endi klaviaturani yoqing.")
+            } catch (e: Exception) {
+                announce("Model yuklanmadi: ${e.message ?: "noma'lum xato"}. Internetni tekshirib qayta urinib ko'ring.")
+            }
+            refresh()
+        }
+    }
+
+    private fun openImeSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            announce("Sozlamalar ochildi. Ro'yxatdan Ovoz ni yoqing.")
+        } catch (e: Exception) {
+            try {
+                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            } catch (_: Exception) {
+                announce("Sozlamalarni ochib bo'lmadi.")
+            }
+        }
+    }
+
+    companion object {
+        private const val REQ_MIC = 1001
+    }
+}
