@@ -122,7 +122,7 @@ class SetupActivity : Activity() {
         val step = when {
             !mic -> "Birinchi qadam: mikrofonga ruxsat bering."
             !model -> "Ikkinchi qadam: modelni yuklang. Bu 233 megabayt, bir marta."
-            else -> "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing va ro'yxatdan Ovoz ni tanlang. Shundan keyin istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
+            else -> "Uchinchi qadam: Nutq xizmatini tanlash tugmasini bosing. Agar noto'g'ri sahifa ochilsa, qo'lda kiring: Sozlamalar, Tizim, Tillar va kiritish, Nutq kiritish, Nutqni tanish xizmati, Ovoz."
         }
         statusView.text = step
     }
@@ -189,19 +189,43 @@ class SetupActivity : Activity() {
     }
 
     private fun openVoiceSettings() {
-        val tries = listOf(
-            Intent("android.settings.VOICE_INPUT_SETTINGS"),
-            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
-        )
-        for (intent in tries) {
+        // Ba'zi telefonlarda "android.settings.VOICE_INPUT_SETTINGS" manzili
+        // nutqni tanish ro'yxati o'rniga raqamli yordamchi (Assistant)
+        // sahifasini ochadi. Shuning uchun avval manzil qayerga olib borishini
+        // tekshiramiz, keyin ochamiz.
+        val voiceIntent = Intent("android.settings.VOICE_INPUT_SETTINGS")
+        if (!opensAssistant(voiceIntent)) {
             try {
-                startActivity(intent)
-                announce("Sozlamalar ochildi. Ro'yxatdan Ovoz ni tanlang.")
+                startActivity(voiceIntent)
+                announce("Sozlamalar ochildi. Nutqni tanish xizmati ro'yxatidan Ovoz ni tanlang.")
                 return
             } catch (_: Exception) {
             }
         }
-        announce("Sozlamalarni ochib bo'lmadi. Telefon sozlamalarida Til va kiritish bo'limiga kiring.")
+        openMainSettings()
+    }
+
+    /** Manzil raqamli yordamchi sahifasiga olib boradimi? */
+    private fun opensAssistant(intent: Intent): Boolean {
+        return try {
+            val info = packageManager.resolveActivity(intent, 0)?.activityInfo ?: return false
+            val name = (info.packageName + " " + info.name).lowercase()
+            name.contains("assistant") || name.contains("quicksearch") || name.contains("velvet")
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openMainSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            announce(
+                "Telefon sozlamalari ochildi. Tizim, Tillar va kiritish, Nutq kiritish, " +
+                    "Nutqni tanish xizmati — shu tartibda kiring va ro'yxatdan Ovoz ni tanlang."
+            )
+        } catch (_: Exception) {
+            announce("Sozlamalarni ochib bo'lmadi. Telefon sozlamalarida Til va kiritish bo'limiga kiring.")
+        }
     }
 
     private fun openImeSettings() {
