@@ -1,8 +1,10 @@
 package uz.ovoz.ime
 
 import android.Manifest
+import android.annotation.TargetApi
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.AttributionSource
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.RecognitionService
@@ -119,6 +121,25 @@ class OvozSpeechService : RecognitionService() {
         abort()
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * Android 13 va undan yangi tizimlar xizmatdan modelni yuklab olishni
+     * so'rashi mumkin. Bu javob berilmasa, tizim xizmatni «ishlamaydi» deb
+     * belgilab qo'yadi. Model tayyor bo'lsa darhol tasdiqlaymiz, aks holda
+     * yuklashni ilovaning o'zi bajarishini aytamiz.
+     */
+    @TargetApi(33)
+    override fun onTriggerModelDownload(
+        recognizerIntent: Intent,
+        attributionSource: AttributionSource,
+        listener: RecognitionService.ModelDownloadListener
+    ) {
+        if (ModelStore.isReady(applicationContext)) {
+            listener.onSuccess()
+        } else {
+            listener.onScheduled()
+        }
     }
 
     // ---------- yozish ----------

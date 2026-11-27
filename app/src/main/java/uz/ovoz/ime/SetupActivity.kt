@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognitionService
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -211,7 +213,10 @@ class SetupActivity : Activity() {
             current.startsWith(packageName) ->
                 "Tayyor. Tizimda Ovoz nutq xizmati sifatida tanlangan. Istalgan ilovadagi mikrofon tugmasi Ovoz orqali yozadi."
             else ->
-                "Uchinchi qadam. Ovoz klaviaturasini yoqish tugmasi bilan ilovani klaviatura ro'yxatidan yoqing — u Braille klaviaturalarining yonida turadi. Boshqa yo'l: Yozib berish tugmasi."
+                "Uchinchi qadam. Ovoz klaviaturasini yoqish tugmasi bilan ilovani " +
+                    "klaviatura ro'yxatidan yoqing — u Braille klaviaturalarining yonida turadi. " +
+                    "Endi ilova tizimning nutq so'roviga ham javob beradi. " +
+                    "Boshqa yo'l: Yozib berish tugmasi."
         }
         statusView.text = step
     }
@@ -327,7 +332,33 @@ class SetupActivity : Activity() {
         return false
     }
 
+    /**
+     * Tizim sozlamasini to'g'ridan-to'g'ri yozib ko'ramiz: ba'zi telefonlarda
+     * ilovaga shu ruxsat berilgan bo'ladi. Yozilganini qayta o'qib
+     * tekshiramiz — yolg'on «bo'ldi» demaslik uchun.
+     */
+    private fun trySetDefault(): Boolean = try {
+        val id = packageName + "/" + OvozSpeechService::class.java.name
+        Settings.Secure.putString(contentResolver, "voice_recognition_service", id)
+        Settings.Secure.getString(contentResolver, "voice_recognition_service") == id
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Ilova tizimning odatiy «nutqni tani» so'roviga javob beradimi. */
+    private fun recognizeWindow(): Boolean = try {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).setPackage(packageName)
+        packageManager.resolveActivity(intent, 0) != null
+    } catch (_: Exception) {
+        false
+    }
+
     private fun openVoiceSettings() {
+        if (trySetDefault()) {
+            announce("Tayyor. Ovoz tizimda nutq xizmati sifatida tanlandi.")
+            refresh()
+            return
+        }
         if (openHiddenVoicePage()) {
             announce("Nutq xizmati sahifasi ochildi. Ro'yxatdan Ovoz ni tanlang.")
             return
@@ -365,7 +396,9 @@ class SetupActivity : Activity() {
             startActivity(Intent(Settings.ACTION_SETTINGS))
             announce(
                 "Telefon sozlamalari ochildi. Tizim, Tillar va kiritish, Nutq kiritish, " +
-                    "Nutqni tanish xizmati — shu tartibda kiring va ro'yxatdan Ovoz ni tanlang."
+                    "Nutqni tanish xizmati — shu tartibda kiring. Agar ro'yxatda Ovoz " +
+                    "ko'rinmasa, bu telefon tanlash sahifasini yashirgan: unda Ovoz " +
+                    "klaviaturasi yoki tizimning nutq so'rovi orqali ishlaydi."
             )
         } catch (_: Exception) {
             announce("Sozlamalarni ochib bo'lmadi. Telefon sozlamalarida Til va kiritish bo'limiga kiring.")
@@ -424,6 +457,20 @@ class SetupActivity : Activity() {
             full.append("Ovoz komponenti topilmadi: ").append(e.message ?: "xato").append("\n")
             spoken.append("Ovoz komponenti topilmadi. ")
         }
+
+        val canRecognize = try {
+            SpeechRecognizer.isRecognitionAvailable(this)
+        } catch (_: Exception) {
+            false
+        }
+        full.append("Tizimda nutqni tanish mavjud: ")
+            .append(if (canRecognize) "ha" else "yo'q").append("\n")
+
+        val voiceWindow = recognizeWindow()
+        full.append("Nutq so'rovi oynasi: ")
+            .append(if (voiceWindow) "bor" else "yo'q").append("\n")
+        spoken.append("Nutq so'rovi oynasi: ")
+            .append(if (voiceWindow) "bor" else "yo'q").append(". ")
 
         val cur = currentService()
         full.append("Tanlangan xizmat: ").append(if (cur.isEmpty()) "bo'sh" else cur).append("\n")
