@@ -54,6 +54,9 @@ class OvozAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
 
+        // Telefon ichidagi STT serveri: http://127.0.0.1:8765
+        LocalSttServer.start(this)
+
         if (Settings.canDrawOverlays(this)) {
             showButton()
             toast("Ovoz tayyor. Ekrandagi «Ovoz» tugmasini bosing.")
@@ -71,6 +74,7 @@ class OvozAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         releaseTarget()
         hideButton()
+        LocalSttServer.stop()
         if (instance === this) instance = null
         return super.onUnbind(intent)
     }
@@ -78,6 +82,7 @@ class OvozAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         releaseTarget()
         hideButton()
+        LocalSttServer.stop()
         if (instance === this) instance = null
         super.onDestroy()
     }

@@ -124,7 +124,10 @@ class SetupActivity : Activity() {
         val model = if (ModelStore.isReady(this)) "tayyor" else "yuklanmagan"
         val svc = if (isServiceEnabled()) "yoqilgan" else "o'chirilgan"
         val over = if (canOverlay()) "bor" else "yo'q"
-        statusView.text = "Mikrofon: $mic. Model: $model. Xizmat: $svc. Ustiga chizish: $over."
+        val srv = if (LocalSttServer.isRunning()) "yoqilgan" else "o'chirilgan"
+        statusView.text =
+            "Mikrofon: $mic. Model: $model. Xizmat: $svc. Ustiga chizish: $over. " +
+                "Server 127.0.0.1:${LocalSttServer.PORT}: $srv."
     }
 
     private fun announce(message: String) {
